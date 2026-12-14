@@ -23,7 +23,7 @@ import { buildFlags } from './scene/flags';
 import { buildWalkers } from './scene/walkers';
 import { audioStream, isMuted, playIntro, setCrowdSound, setMuted } from './audio';
 import { LITE, QUALITY } from './quality';
-import { CINE_LENGTH, SHOTS, cineAt, recorder } from './cine';
+import { CINE_LENGTH, SHOTS, SHOTS_ASIENTO, cineAt, recorder, sequenceLength } from './cine';
 import { buildCrowd3D } from './scene/crowd';
 import { rowOcclusion } from './geometry/occlusion';
 import { captureVertical, captureVerticalHD, type CaptureInfo } from './ui/capture';
@@ -329,6 +329,8 @@ const MOODS: Mood[] = ['dia', 'noche'];
 // Público: se añade con su botón (o ?publico). Se genera igual en cada visita (semilla fija)
 // modo cine (?cine): recorrido fijo para grabar el vídeo de redes; no hay botón que lleve a él
 const cineMode = params.has('cine');
+// ?cine=asiento: de fuera a dentro y se elige un asiento con la interfaz a la vista (se graba la pestaña)
+const tourMode = params.get('cine') === 'asiento';
 let crowdOn = params.has('publico') || cineMode;
 // Banderas en la grada de animación (Gol Sur, grada baja): van con el público
 const flags = buildFlags(seats, { stand: STANDS.findIndex(s => s.id === 'golSur'), tier: 0, every: 80, max: 55 });
@@ -903,52 +905,89 @@ function startIntro() {
 addEventListener('hashchange', () => { openFromHash(true); });
 
 // ---------- Modo cine ----------
-// Imagen de tamaño fijo (1920×1080, o 1080×1920 con &vertical) encajada en la ventana, sin interfaz.
+// ?cine: imagen de tamaño fijo (1920×1080, o 1080×1920 con &vertical) encajada en la ventana, sin interfaz.
+// ?cine=asiento: de fuera a dentro y luego, con la interfaz, se elige un asiento con el buscador.
 // Un clic en «Empezar» lanza el recorrido (y el sonido, que el navegador solo deja tras un gesto); con
-// &grabar se graba el lienzo con el sonido y al acabar se descarga el vídeo.
+// &grabar se graba (el lienzo, o la pestaña entera en «asiento») con el sonido y al acabar se descarga.
 let cineStart = -1, cineShot = -1;
 let cineRec: ReturnType<typeof recorder> | null = null;
+const cineShots = tourMode ? SHOTS_ASIENTO : SHOTS;
+const TOUR_UI = 22; // segundos de la parte con interfaz (buscador y vuelo al asiento)
 if (cineMode) {
-  const vertical = params.has('vertical'), W = vertical ? 1080 : 1920, H = vertical ? 1920 : 1080;
-  document.body.classList.add('cine');
   autoRotate = false;
-  renderer.setPixelRatio(1);
-  renderer.setSize(W, H, false);
-  composer.setSize(W, H);
-  camera.aspect = W / H;
-  camera.updateProjectionMatrix();
   const style = document.createElement('style');
   style.textContent = `body.cine > :not(canvas):not(#carga):not(.cine-start) { display: none !important; }
     body.cine { background: #000; }
     body.cine > canvas { position: fixed; inset: 0; width: 100vw !important; height: 100vh !important; object-fit: contain; }
     .cine-start { position: fixed; inset: auto 0 24px 0; margin: auto; width: max-content; padding: 10px 18px; border: 0; border-radius: 8px;
-      background: #00954c; color: #fff; font: 600 15px system-ui, sans-serif; cursor: pointer; z-index: 10; }`;
+      background: #00954c; color: #fff; font: 600 15px system-ui, sans-serif; cursor: pointer; z-index: 100; }
+    body.cine-oculta > :not(canvas):not(#carga):not(.cine-start) { opacity: 0 !important; pointer-events: none !important; }
+    body.cine-tour > :not(canvas):not(#carga):not(.cine-start):not(.cine-cursor) { transition: opacity .8s ease; }
+    .cine-cursor { position: fixed; left: 0; top: 0; z-index: 200; width: 26px; height: 26px; pointer-events: none; opacity: 0;
+      transition: transform .95s cubic-bezier(.45,0,.2,1), opacity .4s; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+    .cine-cursor.on { opacity: 1; }
+    .cine-cursor i { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,.55); transform: scale(0); opacity: 0; }
+    .cine-cursor.click i { animation: cine-clic .45s ease-out; }
+    @keyframes cine-clic { from { transform: scale(.2); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+    .cine-focus { outline: 2px solid #4fdc8f !important; outline-offset: 2px; transition: outline-color .2s; }`;
   document.head.append(style);
+  if (tourMode) {
+    // tamaño de la ventana (con la interfaz encima); se graba la pestaña entera, mejor a pantalla completa
+    document.body.classList.add('cine-tour', 'cine-oculta');
+  } else {
+    // imagen de tamaño fijo encajada en la ventana, sin interfaz; se graba solo el lienzo
+    const vertical = params.has('vertical'), W = vertical ? 1080 : 1920, H = vertical ? 1920 : 1080;
+    document.body.classList.add('cine');
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    composer.setSize(W, H);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+  }
+  const total = Math.round(sequenceLength(cineShots) + (tourMode ? TOUR_UI : 0));
   const btn = document.createElement('button');
   btn.className = 'cine-start';
-  btn.textContent = params.has('grabar') ? `Empezar y grabar (${Math.round(CINE_LENGTH)} s)` : 'Empezar recorrido';
+  btn.textContent = params.has('grabar') ? `Empezar y grabar (${total} s)` : 'Empezar recorrido';
   btn.hidden = true;
   document.body.append(btn);
   const wait = setInterval(() => { if (sceneReady && !document.getElementById('carga')) { btn.hidden = false; clearInterval(wait); } }, 200);
-  btn.onclick = () => {
+  btn.onclick = async () => {
     btn.remove();
     setMuted(false);
-    if (params.has('grabar')) { cineRec = recorder(renderer.domElement, audioStream()); cineRec.start(); }
+    if (params.has('grabar')) {
+      if (tourMode) {
+        // la pestaña entera (lienzo + interfaz); el navegador pide permiso: «esta pestaña»
+        let tab: MediaStream;
+        try {
+          tab = await navigator.mediaDevices.getDisplayMedia({
+            video: { displaySurface: 'browser', frameRate: 60, width: { ideal: 1920 }, height: { ideal: 1080 }, cursor: 'never' },
+            audio: false, preferCurrentTab: true, selfBrowserSurface: 'include',
+          } as DisplayMediaStreamOptions);
+        } catch { location.reload(); return; }
+        cineRec = recorder(tab, audioStream(), 'villamarin-asiento');
+        await new Promise(r => setTimeout(r, 700)); // que desaparezca el aviso de compartir
+      } else {
+        cineRec = recorder(renderer.domElement, audioStream());
+      }
+      cineRec.start();
+    }
+    if (tourMode) renderer.domElement.style.pointerEvents = 'none'; // el ratón real no resalta zonas
     cineStart = performance.now();
   };
 }
 function tickCine() {
   if (cineStart < 0) return;
   const pos = new THREE.Vector3(), look = new THREE.Vector3();
-  const at = cineAt((performance.now() - cineStart) / 1000, pos, look);
+  const at = cineAt((performance.now() - cineStart) / 1000, pos, look, cineShots);
   if (!at) {
     cineStart = -1;
-    void cineRec?.stop();
+    if (tourMode) void tourScript().then(() => cineRec?.stop());
+    else void cineRec?.stop();
     return;
   }
   if (at.shot !== cineShot) {
     cineShot = at.shot;
-    const sh = SHOTS[at.shot]!;
+    const sh = cineShots[at.shot]!;
     if (sh.mood && sh.mood !== mood) setMood(sh.mood);
     if (sh.fov) { targetFov = sh.fov; camera.fov = sh.fov; camera.updateProjectionMatrix(); }
     if (sh.onStart === 'piano') playIntro(true);
@@ -957,9 +996,62 @@ function tickCine() {
   void controls.setLookAt(pos.x, pos.y, pos.z, look.x, look.y, look.z, false);
 }
 
+/** Parte con interfaz del recorrido «asiento»: un cursor dibujado abre el buscador y elige el asiento */
+async function tourScript() {
+  const sleep = (s: number) => new Promise(r => setTimeout(r, s * 1000));
+  const cur = document.createElement('div');
+  cur.className = 'cine-cursor';
+  cur.innerHTML = '<i></i><svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2l15 11-6.5 1.2L16 21l-3 1.4-3.4-6.8L4 20z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  cur.style.transform = `translate(${innerWidth * 0.62}px, ${innerHeight * 0.8}px)`;
+  document.body.append(cur);
+  const move = async (el: Element, dur = 1) => {
+    const r = el.getBoundingClientRect();
+    cur.style.transform = `translate(${r.left + r.width * 0.55}px, ${r.top + r.height * 0.55}px)`;
+    await sleep(dur);
+  };
+  const click = async (el: HTMLElement) => {
+    cur.classList.remove('click'); void cur.offsetWidth; cur.classList.add('click');
+    await sleep(0.12);
+    el.click();
+  };
+  const pick = async (sel: HTMLSelectElement, value: string) => {
+    await move(sel, 0.8);
+    sel.classList.add('cine-focus');
+    cur.classList.remove('click'); void cur.offsetWidth; cur.classList.add('click');
+    await sleep(0.25);
+    if ([...sel.options].some(o => o.value === value)) sel.value = value;
+    sel.dispatchEvent(new Event('change'));
+    await sleep(0.5);
+    sel.classList.remove('cine-focus');
+  };
+  document.body.classList.remove('cine-oculta');
+  await sleep(1);
+  cur.classList.add('on');
+  await sleep(0.4);
+  const open = $<HTMLButtonElement>('.finder-open');
+  await move(open);
+  await click(open);
+  await sleep(0.9);
+  const byText = (box: Element, t: string) => [...box.children].find(b => b.textContent?.trim().toLowerCase() === t) as HTMLElement;
+  const pref = byText(standChips, 'preferencia');
+  await move(pref); await click(pref);
+  await sleep(2.2);
+  const media = byText(tierChips, 'media');
+  await move(media); await click(media);
+  await sleep(2.2);
+  await pick(selSector, '207');
+  await pick(selRow, '6');
+  await pick(selSeat, '22');
+  const go = $<HTMLButtonElement>('.go');
+  await move(go, 0.9); await click(go);
+  await sleep(0.6);
+  cur.classList.remove('on');
+  await sleep(7);
+}
+
 // ---------- Bucle ----------
 addEventListener('resize', () => {
-  if (cineMode) return; // tamaño fijo: el lienzo se encaja por CSS
+  if (cineMode && !tourMode) return; // tamaño fijo: el lienzo se encaja por CSS
   camera.aspect = innerWidth / innerHeight;
   targetFov = seatFov(mode === 'seat');
   camera.updateProjectionMatrix();
