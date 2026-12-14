@@ -4,10 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Nuevo Benito Villamarín 3D</title>
-    <style>html,body{margin:0;height:100%;background:#05070a;overflow:hidden}canvas{display:block}
+    <link rel="preload" href="/fonts/barlow-semi-condensed-500.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/barlow-semi-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
+    <style>@font-face{font-family:'Barlow SC';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/barlow-semi-condensed-400.woff2) format('woff2')}@font-face{font-family:'Barlow SC';font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/barlow-semi-condensed-500.woff2) format('woff2')}@font-face{font-family:'Barlow SC';font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/barlow-semi-condensed-600.woff2) format('woff2')}@font-face{font-family:'Barlow SC';font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/barlow-semi-condensed-700.woff2) format('woff2')}html,body{margin:0;height:100%;background:#05070a;overflow:hidden}canvas{display:block}
       #carga{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#05070a;transition:opacity .6s}
       #carga.fuera{opacity:0;pointer-events:none}
-      #carga div{display:grid;gap:10px;justify-items:center;font:600 15px/1.2 Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif;font-stretch:75%;letter-spacing:.06em;text-transform:uppercase;color:#fff}
+      #carga div{display:grid;gap:10px;justify-items:center;font:600 15px/1.2 'Barlow SC',Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif;font-stretch:75%;letter-spacing:.06em;text-transform:uppercase;color:#fff}
       #carga span{font-weight:400;color:rgba(255,255,255,.6)}
       #carga i{width:220px;height:4px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
       /* va en transform: el navegador la anima aunque el hilo principal esté ocupado */

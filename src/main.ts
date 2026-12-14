@@ -22,6 +22,7 @@ import { buildCrowd } from './seats/crowd';
 import { buildFlags } from './scene/flags';
 import { buildWalkers } from './scene/walkers';
 import { audioStream, isMuted, playIntro, setCrowdSound, setMuted } from './audio';
+import { LITE, QUALITY } from './quality';
 import { CINE_LENGTH, SHOTS, cineAt, recorder } from './cine';
 import { buildCrowd3D } from './scene/crowd';
 import { rowOcclusion } from './geometry/occlusion';
@@ -37,7 +38,8 @@ CameraControls.install({ THREE });
 // Penumbra bajo la cubierta en todos los materiales: antes de compilar ninguno
 patchSkyOcclusion();
 const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance', antialias: false, stencil: false, depth: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+let pixelRatio = QUALITY.pixelRatio;
+renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // lo hace el postprocesado
 document.body.appendChild(renderer.domElement);
@@ -81,7 +83,7 @@ const envs = buildEnvironments(renderer);
 const hemi = new THREE.HemisphereLight(0x8fa6d6, 0x1a1a1f, 0.35);
 const sun = new THREE.DirectionalLight(0xffc28a, 0);
 sun.position.set(-400, 120, 300);
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(QUALITY.shadow, QUALITY.shadow);
 Object.assign(sun.shadow.camera, { left: -230, right: 230, top: 230, bottom: -230, near: 10, far: 1400 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.05;
@@ -157,12 +159,12 @@ function setMood(m: Mood) {
 }
 
 // ---------- Postprocesado ----------
-const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: Math.min(4, renderer.capabilities.maxSamples) });
+const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: Math.min(QUALITY.msaa, renderer.capabilities.maxSamples) });
 const bloom = new BloomEffect({ luminanceThreshold: 2.2, luminanceSmoothing: 0.4, mipmapBlur: true, intensity: 1.25, radius: 0.7 });
 composer.addPass(new RenderPass(scene, camera));
 // Oclusión ambiental en pantalla: oscurece rincones, juntas, bajo los vuelos y entre asientos y personas,
 // que es lo que más delata un render sin luz indirecta. `?sinao` la quita (equipos flojos).
-const useAO = !new URLSearchParams(location.search).has('sinao');
+const useAO = QUALITY.ao && !new URLSearchParams(location.search).has('sinao');
 const normalPass = new NormalPass(scene, camera);
 const ssao = new SSAOEffect(camera, normalPass.texture, {
   blendFunction: BlendFunction.MULTIPLY,
@@ -337,7 +339,7 @@ refreshCrowd();
 const ui = document.createElement('div');
 ui.innerHTML = `
   <style>
-    :root{--verde:#00954c;--verde-osc:#00602f;--panel:rgba(10,14,12,.62);--borde:rgba(255,255,255,.1);--glass:blur(20px) saturate(160%);--ring:inset 0 0 0 1px rgba(255,255,255,.08);--sombra:0 10px 30px rgba(0,0,0,.28);--ease:cubic-bezier(.2,.8,.2,1);--font:Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif-condensed,sans-serif}
+    :root{--verde:#00954c;--verde-osc:#00602f;--panel:rgba(10,14,12,.62);--borde:rgba(255,255,255,.1);--glass:blur(20px) saturate(160%);--ring:inset 0 0 0 1px rgba(255,255,255,.08);--sombra:0 10px 30px rgba(0,0,0,.28);--ease:cubic-bezier(.2,.8,.2,1);--font:'Barlow SC',Bahnschrift,"Roboto Condensed","Arial Narrow",sans-serif-condensed,sans-serif}
     .ui,.seatbar,.finder,.title,.toast,.finder-open,.zonetip{font:500 14px/1.25 var(--font);color:#fff;-webkit-font-smoothing:antialiased}
     /* Estética del Betis: letra estrecha y todo en mayúsculas (los «font:» abreviados reinician el ancho, por eso va aparte) */
     .ui,.ui *,.ui .ib::after,.seatbar,.seatbar *,.finder,.finder *,.title,.title *,.toast,.finder-open,.finder-open *,.zonetip,.zonetip *,.info,.info *,.veil,.veil *{font-stretch:75%;text-transform:uppercase;letter-spacing:.03em}
@@ -956,7 +958,7 @@ addEventListener('resize', () => {
 
 let sceneReady = false;
 const clock = new THREE.Clock();
-let frames = 0, acc = 0;
+let frames = 0, acc = 0, readyAt = -1, slowSecs = 0;
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
   // con el puntero sobre la grada el estadio se queda quieto: lo resaltado es lo que se elegirá
@@ -979,6 +981,19 @@ renderer.setAnimationLoop(() => {
   tickMatch(dt);
   if (!photoBusy && sceneReady) composer.render(dt);
   frames++; acc += dt;
+  // modo ligero: si aun así va a tirones, se baja la resolución interna por pasos (nunca se vuelve a subir,
+  // para que no oscile); solo con la escena ya cargada y la pestaña a la vista
+  // (los primeros 6 s tras cargar no cuentan: compila shaders y llega el barrio; hacen falta 2 s lentos seguidos)
+  if (acc >= 1 && LITE && sceneReady && !document.hidden) {
+    if (readyAt < 0) readyAt = clock.elapsedTime;
+    slowSecs = clock.elapsedTime - readyAt > 6 && frames / acc < 28 ? slowSecs + 1 : 0;
+    if (slowSecs >= 2 && pixelRatio > QUALITY.minPixelRatio) {
+      slowSecs = 0;
+      pixelRatio = Math.max(QUALITY.minPixelRatio, pixelRatio - 0.15);
+      renderer.setPixelRatio(pixelRatio);
+      composer.setSize(innerWidth, innerHeight);
+    }
+  }
   if (acc >= 1) { if (showFps) fpsEl.textContent = `${Math.round(frames / acc)} fps`; (window as any).__fps = frames / acc; frames = 0; acc = 0; }
 });
 
