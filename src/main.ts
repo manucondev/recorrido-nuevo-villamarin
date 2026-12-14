@@ -23,7 +23,6 @@ import { buildFlags } from './scene/flags';
 import { buildWalkers } from './scene/walkers';
 import { audioStream, isMuted, playIntro, setCrowdSound, setMuted } from './audio';
 import { LITE, QUALITY } from './quality';
-import { startDiag } from './diag';
 import { CINE_LENGTH, SHOTS, cineAt, recorder } from './cine';
 import { buildCrowd3D } from './scene/crowd';
 import { rowOcclusion } from './geometry/occlusion';
@@ -44,7 +43,6 @@ renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // lo hace el postprocesado
 document.body.appendChild(renderer.domElement);
-const diag = new URLSearchParams(location.search).has('diag') ? startDiag(renderer) : null;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 1, 6000);
@@ -1064,7 +1062,6 @@ async function warmUp() {
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   veil?.classList.add('fuera');
   setTimeout(() => veil?.remove(), 700);
-  if (diag) setTimeout(() => diag(envs, { ligero: LITE, ambiente: mood, fps: Math.round((window as any).__fps ?? 0), envMapIntensityCubierta: (bowl.getObjectByName('cubierta') as THREE.Mesh | undefined)?.material ? ((bowl.getObjectByName('cubierta') as THREE.Mesh).material as THREE.MeshStandardMaterial).envMapIntensity : '?' }), 4000);
   startIntro();
   // la jugada del modo asiento, cuando la página esté tranquila
   setTimeout(() => void ensureMatch(), 2500);
