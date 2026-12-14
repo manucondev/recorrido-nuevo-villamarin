@@ -34,6 +34,15 @@ import { sectorCamera, seatCamera } from './camera/views';
 
 CameraControls.install({ THREE });
 
+// La pantalla de carga se pinta con la letra de la web: hay que esperarla antes de montar la escena, porque
+// mientras se monta el hilo principal está ocupado y el navegador no puede cambiar la letra de reserva por
+// la buena (se quedaba con la del sistema toda la carga). Como mucho 1,5 s, por si la red va lenta.
+await Promise.race([
+  Promise.all(['400', '600'].map(w => document.fonts.load(`${w} 15px 'Barlow SC'`))),
+  new Promise(r => setTimeout(r, 1500)),
+]);
+await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
 // ---------- Render ----------
 // Penumbra bajo la cubierta en todos los materiales: antes de compilar ninguno
 patchSkyOcclusion();
