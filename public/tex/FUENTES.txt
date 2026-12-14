@@ -1,0 +1,7 @@
+Texturas y cielo de Poly Haven (https://polyhaven.com), licencia CC0.
+concrete_floor_01 (gradas), asphalt_02, concrete_pavement, clay_roof_tiles_02, sparse_grass (1k jpg), kloofendal_48d_partly_cloudy_puresky (2k hdr).
+Descargado 2026-12-13.
+
+Hojas de árbol (island_tree_02, texturas de hojas a 1k), arbusto (shrub_02), mesa y sillas de terraza
+(outdoor_table_chair_set_01) y maceta (potted_plant_02): Poly Haven, CC0, https://polyhaven.com
+(descargados 12-2026). Los modelos están en public/props/.
