@@ -23,6 +23,7 @@ import { buildFlags } from './scene/flags';
 import { buildWalkers } from './scene/walkers';
 import { audioStream, isMuted, playIntro, setCrowdSound, setMuted } from './audio';
 import { LITE, QUALITY } from './quality';
+import { startDiag } from './diag';
 import { CINE_LENGTH, SHOTS, cineAt, recorder } from './cine';
 import { buildCrowd3D } from './scene/crowd';
 import { rowOcclusion } from './geometry/occlusion';
@@ -43,6 +44,7 @@ renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping; // lo hace el postprocesado
 document.body.appendChild(renderer.domElement);
+const diag = new URLSearchParams(location.search).has('diag') ? startDiag(renderer) : null;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 1, 6000);
@@ -406,7 +408,8 @@ ui.innerHTML = `
     .veil i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}
     .veil em{display:block;height:100%;width:0;background:var(--verde);transition:width .3s}
     @media (max-width:640px){
-      .title img{height:36px}.title b{font-size:19px}
+      .title{top:calc(12px + env(safe-area-inset-top));right:72px}.title img{height:36px}.title b{font-size:clamp(15px,5.2vw,19px)}
+      .finder-open{top:calc(16px + env(safe-area-inset-top))}
       .finder-open{padding:10px 12px}.finder-open span{display:none}
       .finder{top:66px;max-height:calc(100vh - 300px);overflow-y:auto}
     }
@@ -422,6 +425,7 @@ ui.innerHTML = `
   <button class="info-open" aria-label="Créditos" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6v.1"/></svg></button>
   <div class="info" role="dialog" aria-label="Créditos">
     <b>Créditos</b>
+    <p>Diseño y desarrollo: <strong>Manuel Conde</strong>.</p>
     <p>Entorno: datos © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a>.</p>
     <p>Jugada: movimiento real de <a href="https://github.com/SkillCorner/opendata" target="_blank" rel="noopener">SkillCorner Open Data</a>.</p>
   </div>
@@ -1060,6 +1064,7 @@ async function warmUp() {
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   veil?.classList.add('fuera');
   setTimeout(() => veil?.remove(), 700);
+  if (diag) setTimeout(() => diag(envs, { ligero: LITE, ambiente: mood, fps: Math.round((window as any).__fps ?? 0), envMapIntensityCubierta: (bowl.getObjectByName('cubierta') as THREE.Mesh | undefined)?.material ? ((bowl.getObjectByName('cubierta') as THREE.Mesh).material as THREE.MeshStandardMaterial).envMapIntensity : '?' }), 4000);
   startIntro();
   // la jugada del modo asiento, cuando la página esté tranquila
   setTimeout(() => void ensureMatch(), 2500);
